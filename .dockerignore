@@ -1,0 +1,15 @@
+# Keep the build context small and never ship local secrets or environments.
+.git
+.github
+.devcontainer
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.env
+.env.*
+notebooks
+tests
+scripts
+models/.*
+*.ipynb

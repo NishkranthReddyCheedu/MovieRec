@@ -1,0 +1,66 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "movierec"
+description = "Multi-stage (retrieval + ranking) two-tower movie recommender with a FastAPI service"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11,<3.14"
+dynamic = ["version"]
+# Runtime (serving) dependencies. Exact, tested versions are pinned in
+# requirements.txt; keep these ranges compatible with that lock file.
+dependencies = [
+    "tensorflow~=2.20.0",
+    "tf-keras~=2.20.0",
+    "scann~=1.4.2",
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "fastapi>=0.115",
+    "pydantic>=2.7",
+    "uvicorn>=0.30",
+    "python-dotenv>=1.0",
+    "prometheus-fastapi-instrumentator>=7.0",
+]
+
+[project.optional-dependencies]
+train = [
+    "tensorflow-recommenders~=0.7.7",
+    "matplotlib>=3.8",
+    "ipykernel>=6.29",
+]
+dev = [
+    "movierec[train]",
+    "pytest>=8",
+    "httpx>=0.27",
+    "ruff>=0.17",
+    "pre-commit>=3.7",
+]
+
+[tool.setuptools.dynamic]
+version = { attr = "movierec.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["notebooks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = [
+    "S104",   # binding to 0.0.0.0 is intended inside containers
+    "RUF001", # ambiguous unicode in strings
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert is how pytest works
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = ["ignore::DeprecationWarning"]

@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ruff (version pinned in requirements-dev.txt)
+        run: pip install "$(grep '^ruff==' requirements-dev.txt)"
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Install dependencies
+        run: |
+          pip install -r requirements-dev.txt
+          pip install --no-deps -e .
+      - run: pytest
+
+  docker:
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t movierec .
+      - name: Smoke test the container with the committed models
+        run: |
+          docker run -d --name api -p 8000:8000 movierec
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8000/api/healthcheck && break
+            sleep 3
+          done
+          curl -fsS -X POST http://localhost:8000/api/v1/recommendations \
+            -H 'Content-Type: application/json' \
+            -d '{"user":{"user_id":"138","user_gender":1,"user_zip_code":"53211","user_bucketized_age":45.0,"user_occupation_label":4},"top_k":5}'
+      - name: Container logs
+        if: always()
+        run: docker logs api || true

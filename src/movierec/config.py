@@ -33,6 +33,21 @@ def _get_int(env: dict[str, str], name: str, default: int, minimum: int, maximum
     return value
 
 
+def _get_float(
+    env: dict[str, str], name: str, default: float, minimum: float, maximum: float
+) -> float:
+    raw = env.get(name, "").strip()
+    if raw == "":
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        raise ConfigError(f"{name} must be a number, got {raw!r}") from None
+    if not minimum <= value <= maximum:
+        raise ConfigError(f"{name} must be between {minimum} and {maximum}, got {value}")
+    return value
+
+
 def _get_bool(env: dict[str, str], name: str, default: bool) -> bool:
     raw = env.get(name, "").strip().lower()
     if raw == "":
@@ -64,6 +79,11 @@ class Settings:
     # in the X-API-Key header.
     api_key: str | None = None
 
+    # /api/v1/recommendations: how many candidates are retrieved and ordered, and how
+    # much the predicted rating counts against the retrieval order (see Recommender).
+    candidate_pool: int = 100
+    rating_weight: float = 0.5
+
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None, *, dotenv: bool = True) -> Settings:
         """Build settings from ``env`` (defaults to ``os.environ``).
@@ -89,4 +109,6 @@ class Settings:
             model_dir=Path(_get_str(env, "MODEL_DIR", "models")),
             data_dir=Path(_get_str(env, "DATA_DIR", "data")),
             api_key=env.get("API_KEY", "").strip() or None,
+            candidate_pool=_get_int(env, "CANDIDATE_POOL", 100, 1, 1000),
+            rating_weight=_get_float(env, "RATING_WEIGHT", 0.5, 0.0, 100.0),
         )

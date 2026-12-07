@@ -24,6 +24,9 @@ def test_platform_port_wins_over_api_port():
         ({"PORT": "70000"}, "PORT must be between"),
         ({"API_RELOAD": "maybe"}, "API_RELOAD must be true or false"),
         ({"API_LOG_LEVEL": "loud"}, "API_LOG_LEVEL"),
+        ({"CANDIDATE_POOL": "0"}, "CANDIDATE_POOL must be between"),
+        ({"RATING_WEIGHT": "high"}, "RATING_WEIGHT must be a number"),
+        ({"RATING_WEIGHT": "-1"}, "RATING_WEIGHT must be between"),
     ],
 )
 def test_invalid_values_fail_with_clear_message(env, message):
@@ -34,3 +37,10 @@ def test_invalid_values_fail_with_clear_message(env, message):
 def test_blank_api_key_means_disabled():
     assert Settings.from_env({"API_KEY": "  "}).api_key is None
     assert Settings.from_env({"API_KEY": "s3cret"}).api_key == "s3cret"
+
+
+def test_recommendation_settings():
+    s = Settings.from_env({})
+    assert (s.candidate_pool, s.rating_weight) == (100, 0.5)
+    s = Settings.from_env({"CANDIDATE_POOL": "50", "RATING_WEIGHT": "2"})
+    assert (s.candidate_pool, s.rating_weight) == (50, 2.0)

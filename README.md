@@ -14,7 +14,7 @@
 
 MovieRec recommends movies to a user from their profile features (id, gender, age bucket, occupation, zip code) using TensorFlow Recommenders (TFRS) models trained on the [MovieLens](https://grouplens.org/datasets/movielens/) dataset:
 
-1. **Retrieval (candidate generation):** a *query tower* embeds the user and a *candidate tower* embeds each movie (title and release year). The movies closest to the user are found with **ScaNN** (approximate nearest neighbours, fast) or **brute force** (exact).
+1. **Retrieval (candidate generation):** a *query tower* embeds the user and a *candidate tower* embeds each movie (its id, title words, genres and release year). The movies closest to the user are found with **ScaNN** (approximate nearest neighbours, fast) or **brute force** (exact).
 2. **Ranking (scoring):** a ranking model concatenates the user and movie embeddings and predicts a rating for each candidate, so the shortlist can be re-ordered.
 
 Both towers use per-feature embeddings, a **Deep & Cross Network (DCN)** layer and a dense layer. Retrieval and ranking are trained jointly, exported as TensorFlow `SavedModel`s, and served by a FastAPI app.
@@ -74,6 +74,7 @@ flowchart LR
 ├── .devcontainer/devcontainer.json  # Codespaces / VS Code: Python 3.12 + `make install`
 ├── .github/workflows/ci.yml         # lint, tests, Docker build + smoke test
 ├── deploy/huggingface-space/        # README header for a Hugging Face Space
+├── docs/TESTING_GUIDE.md            # Step-by-step testing guide for beginners (our data or yours)
 ├── data/                            # MovieLens 100k & 1m (movies / users / ratings .parquet)
 ├── models/                          # Exported SavedModels + metadata.json (100k, served by the API)
 ├── notebooks/
@@ -81,6 +82,8 @@ flowchart LR
 │   └── train_ranking.ipynb          # Listwise ranking experiment (RMSE, NDCG)
 ├── scripts/
 │   ├── dataset.py                   # Rebuild data/*.parquet from TensorFlow Datasets
+│   ├── prepare_data.py              # Turn your own CSV files into training data
+│   ├── evaluate.py                  # Train on the past, score on the future, vs a popularity baseline
 │   └── demo_client.py               # Example client for a running API
 ├── src/movierec/
 │   ├── config.py                    # Settings from environment variables (all optional)
@@ -101,6 +104,8 @@ flowchart LR
 ```
 
 ## 🚀 Getting Started
+
+> **New here?** [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md) walks you through installing, testing and evaluating the recommender, with our data or with your own CSV files, one command at a time.
 
 ### Prerequisites
 
@@ -140,6 +145,7 @@ cp .env.example .env
 | `MODEL_DIR` | `models` | Exported models (output of `make train`) |
 | `DATA_DIR` | `data` | Parquet files |
 | `API_KEY` | *(empty)* | If set, `/api/v1/*` requires the header `X-API-Key: <value>` |
+| `CANDIDATE_POOL` | `100` | Movies `/api/v1/recommendations` retrieves and ranks before returning `top_k` |
 
 Invalid values stop the server at start-up with a message naming the variable.
 
@@ -152,7 +158,7 @@ make train                                   # = python -m movierec.train
 python -m movierec.train --help              # options: --dataset 100k|1m, --epochs, --output, ...
 ```
 
-On a 2-core Codespace the default run (100k, up to 10 epochs with early stopping) takes about 2 minutes. Validation metrics and the training configuration are saved in `models/metadata.json`. The export is written to a temporary folder and swapped in only when complete, so a failed run never breaks the served models.
+Training validates on the **newest** 20% of the ratings (a past-vs-future check, like live use), stops early at the best epoch, then trains again on **all** ratings for that many epochs, so the newest movies are in the served model. On a 2-core Codespace this takes about 3–4 minutes. Validation metrics, the same top-k accuracy for a "most popular movies" baseline (`popularity_baseline/...`) and the training configuration are saved in `models/metadata.json`. To measure quality on held-out future ratings, see [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md). The export is written to a temporary folder and swapped in only when complete, so a failed run never breaks the served models.
 
 ### Run the API
 
@@ -176,13 +182,15 @@ Or run the example client against the running API: `make demo`.
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| `POST` | `/api/v1/recommendations` | `user`, `top_k` (1–100, default 10), `approximate` (default `true`), `exclude_seen` (default `true`) | Ranked movies with title, year and predicted rating |
+| `POST` | `/api/v1/recommendations` | `user`, `top_k` (1–100, default 10), `approximate` (default `true`), `exclude_seen` (default `true`), `exclude_movie_ids` (optional list) | The `top_k` best of `CANDIDATE_POOL` retrieved movies, with title, year and predicted rating |
 | `POST` | `/api/v1/retrieval` | same as above | `movie_ids`, best first |
-| `POST` | `/api/v1/ranking` | `user`, `movies` (1–100 of `movie_id`, `movie_title`, `movie_release_year` or `null`) | `scores` in request order |
+| `POST` | `/api/v1/ranking` | `user`, `movies` (1–100 of `movie_id`, `movie_title`, `movie_release_year` or `null`, optional `movie_genres` list) | `scores` in request order |
 | `GET` | `/api/healthcheck` | – | Status, dataset, number of movies |
 | `GET` | `/metrics` | – | Prometheus metrics |
 
 `user` fields: `user_id` (string), `user_gender` (0/1), `user_zip_code` (string), `user_bucketized_age` (number), `user_occupation_label` (0–21 in MovieLens). Unknown users still get recommendations based on their other features.
+
+The movies a user has rated are read from `DATA_DIR` when the server starts and are skipped by default (`exclude_seen`). To also skip movies rated since then, send their ids in `exclude_movie_ids`. New users, movies and ratings are learned only when you retrain and restart the server.
 
 ### Development
 
@@ -210,6 +218,7 @@ Different versions of the [MovieLens](https://grouplens.org/datasets/movielens/)
 ### Feature Engineering
 - Most `movie_title` values include the release year in parentheses. The year is extracted into its own feature. Movies without a listed year are stored as `NaN` and mapped to the placeholder `"-1"` during both training and serving (the API returns `null`).
 - Converted the `user_gender` feature from boolean values to integer representations.
+- `movie_genres` (a list of genre ids, or `"Comedy|Drama"` text in custom CSV files) becomes space-separated tokens embedded like a short text; movies without genres get the token `nogenre`.
 
 To rebuild the files: `pip install tensorflow-datasets && python scripts/dataset.py --size 100k`.
 
@@ -255,7 +264,7 @@ Live URL: [PLACEHOLDER]
 - [ ] Host a public demo and add a screenshot
 - [ ] Small web UI on top of `/api/v1/recommendations`
 - [ ] Rate limiting at the hosting layer (or `slowapi`) for a public deployment
-- [ ] Use movie genres (present in the data, unused by the models)
+- [x] Use movie genres and a per-movie embedding
 - [ ] Time-based train/validation split to better match production
 - [PLACEHOLDER: add your own goals]
 

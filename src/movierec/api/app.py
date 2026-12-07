@@ -42,13 +42,23 @@ class RecommenderService(Protocol):
     def num_movies(self) -> int: ...
 
     def retrieve(
-        self, user: Mapping[str, Any], k: int, approximate: bool, exclude_seen: bool
+        self,
+        user: Mapping[str, Any],
+        k: int,
+        approximate: bool,
+        exclude_seen: bool,
+        exclude: Sequence[str] = (),
     ) -> list[str]: ...
 
     def rank(self, user: Mapping[str, Any], movies: Sequence[Mapping[str, Any]]) -> list[float]: ...
 
     def recommend(
-        self, user: Mapping[str, Any], k: int, approximate: bool, exclude_seen: bool
+        self,
+        user: Mapping[str, Any],
+        k: int,
+        approximate: bool,
+        exclude_seen: bool,
+        exclude: Sequence[str] = (),
     ) -> list[Any]: ...
 
 
@@ -71,7 +81,12 @@ def create_app(
             # Imported lazily: it pulls in TensorFlow.
             from movierec.inference import Recommender
 
-            app.state.recommender = Recommender(settings.model_dir, settings.data_dir)
+            app.state.recommender = Recommender(
+                settings.model_dir,
+                settings.data_dir,
+                candidate_pool=settings.candidate_pool,
+                rating_weight=settings.rating_weight,
+            )
         else:
             app.state.recommender = recommender
         if settings.api_key is None:
@@ -110,7 +125,11 @@ def create_app(
     def retrieval(body: RetrievalRequest, service: Service) -> RetrievalResponse:
         """Candidate generation: the top-k movie ids for a user."""
         movie_ids = service.retrieve(
-            body.user.model_dump(), body.top_k, body.approximate, body.exclude_seen
+            body.user.model_dump(),
+            body.top_k,
+            body.approximate,
+            body.exclude_seen,
+            body.exclude_movie_ids,
         )
         return RetrievalResponse(movie_ids=movie_ids)
 
@@ -130,7 +149,11 @@ def create_app(
     def recommendations(body: RecommendationRequest, service: Service) -> RecommendationResponse:
         """Retrieval + ranking in one call: the best movies for a user, with titles."""
         results = service.recommend(
-            body.user.model_dump(), body.top_k, body.approximate, body.exclude_seen
+            body.user.model_dump(),
+            body.top_k,
+            body.approximate,
+            body.exclude_seen,
+            body.exclude_movie_ids,
         )
         return RecommendationResponse(
             recommendations=[

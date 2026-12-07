@@ -1,5 +1,6 @@
 {
-  "created_at": "2026-12-04T13:13:18+00:00",
+  "best_epoch": 5,
+  "created_at": "2026-12-07T15:02:10+00:00",
   "dataset": "100k",
   "movierec_version": "0.2.0",
   "num_movies": 1682,
@@ -8,27 +9,36 @@
     "batch_size": 1024,
     "data_dir": "data",
     "dataset": "100k",
+    "early_stopping_metric": "top_100",
     "early_stopping_patience": 3,
     "embedding_dim": 32,
     "epochs": 10,
     "learning_rate": 0.1,
     "max_ratings": null,
     "output_dir": "models",
+    "popularity_correction": true,
     "ranking_weight": 0.8,
+    "refit_on_all": true,
     "retrieval_weight": 0.2,
     "seed": 42,
     "tower_output_dim": 32,
-    "train_fraction": 0.8
+    "train_fraction": 0.8,
+    "validation_split": "time"
   },
+  "trained_on_all_ratings": true,
   "validation_metrics": {
-    "factorized_top_k/top_100_categorical_accuracy": 0.22390000522136688,
-    "factorized_top_k/top_10_categorical_accuracy": 0.020549999549984932,
-    "factorized_top_k/top_1_categorical_accuracy": 0.0009500000160187483,
-    "factorized_top_k/top_50_categorical_accuracy": 0.11789999902248383,
-    "factorized_top_k/top_5_categorical_accuracy": 0.008999999612569809,
-    "loss": 639.4322509765625,
+    "factorized_top_k/top_100_categorical_accuracy": 0.27309998869895935,
+    "factorized_top_k/top_10_categorical_accuracy": 0.04190000146627426,
+    "factorized_top_k/top_1_categorical_accuracy": 0.0033499998971819878,
+    "factorized_top_k/top_50_categorical_accuracy": 0.15755000710487366,
+    "factorized_top_k/top_5_categorical_accuracy": 0.0215000007301569,
+    "loss": 730.7367553710938,
+    "popularity_baseline/top_100_categorical_accuracy": 0.28105,
+    "popularity_baseline/top_10_categorical_accuracy": 0.04575,
+    "popularity_baseline/top_50_categorical_accuracy": 0.15915,
     "regularization_loss": 0.0,
-    "root_mean_squared_error": 0.9862677454948425,
-    "total_loss": 639.4322509765625
-  }
+    "root_mean_squared_error": 1.0492920875549316,
+    "total_loss": 730.7367553710938
+  },
+  "validation_split": "time"
 }

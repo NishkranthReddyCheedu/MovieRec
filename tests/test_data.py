@@ -3,9 +3,11 @@ import pytest
 from movierec.data import load_movielens, split_frame
 from movierec.features import (
     MOVIE_FEATURES,
+    UNKNOWN_GENRES,
     UNKNOWN_RELEASE_YEAR,
     USER_FEATURES,
     display_year,
+    normalize_genres,
     normalize_release_year,
 )
 
@@ -64,3 +66,39 @@ def test_unknown_dataset_and_missing_files(tmp_path):
         load_movielens("data", "25m")
     with pytest.raises(FileNotFoundError):
         load_movielens(tmp_path, "100k")
+
+
+def test_genres_are_loaded_as_tokens(ml100k):
+    genres = ml100k.movies.set_index("movie_id")["movie_genres"]
+    assert genres.loc["1"] == "2 3 4"  # Toy Story: Animation, Children's, Comedy
+    assert (genres != "").all()
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, UNKNOWN_GENRES),
+        (float("nan"), UNKNOWN_GENRES),
+        ([], UNKNOWN_GENRES),
+        ("(no genres listed)", UNKNOWN_GENRES),
+        ([2, 3], "2 3"),
+        ("Comedy|Film Noir", "Comedy Film-Noir"),
+        ("Comedy Film-Noir", "Comedy Film-Noir"),  # already normalized: unchanged
+        (["Sci-Fi"], "Sci-Fi"),
+    ],
+)
+def test_normalize_genres(value, expected):
+    assert normalize_genres(value) == expected
+
+
+def test_time_split_validates_on_the_newest_ratings(ml100k):
+    train, valid = split_frame(ml100k.ratings, 0.8, seed=1, by="time")
+    assert (len(train), len(valid)) == (80_000, 20_000)
+    assert train["timestamp"].max() <= valid["timestamp"].min()
+
+
+def test_time_split_without_timestamps_falls_back_to_random(ml100k):
+    frame = ml100k.ratings.assign(timestamp=0)
+    by_time, _ = split_frame(frame, 0.8, seed=1, by="time")
+    at_random, _ = split_frame(frame, 0.8, seed=1, by="random")
+    assert by_time.equals(at_random)

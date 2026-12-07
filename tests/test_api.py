@@ -24,15 +24,16 @@ class FakeRecommender:
         self.metadata = {"dataset": "100k"}
         self.calls = []
 
-    def retrieve(self, user, k, approximate, exclude_seen):
-        self.calls.append(("retrieve", user, k, approximate, exclude_seen))
+    def retrieve(self, user, k, approximate, exclude_seen, exclude=()):
+        self.calls.append(("retrieve", user, k, approximate, exclude_seen, list(exclude)))
         return ["1", "2", "3"][:k]
 
     def rank(self, user, movies):
         self.calls.append(("rank", user, movies))
         return [float(i) for i in range(len(movies))]
 
-    def recommend(self, user, k, approximate, exclude_seen):
+    def recommend(self, user, k, approximate, exclude_seen, exclude=()):
+        self.calls.append(("recommend", user, k, approximate, exclude_seen, list(exclude)))
         movie = SimpleNamespace(movie_id="267", title="unknown", release_year="-1")
         return [SimpleNamespace(movie=movie, score=3.5)]
 
@@ -63,12 +64,38 @@ def test_retrieval_passes_options_through(client, fake):
     )
     assert response.status_code == 200
     assert response.json() == {"movie_ids": ["1", "2"]}
-    assert fake.calls[-1] == ("retrieve", USER, 2, False, False)
+    assert fake.calls[-1] == ("retrieve", USER, 2, False, False, [])
 
 
 def test_retrieval_defaults(client, fake):
     client.post("/api/v1/retrieval", json={"user": USER})
-    assert fake.calls[-1][2:] == (10, True, True)
+    assert fake.calls[-1][2:] == (10, True, True, [])
+
+
+def test_extra_movies_can_be_excluded(client, fake):
+    body = {"user": USER, "top_k": 3, "exclude_movie_ids": ["50", "181"]}
+    assert client.post("/api/v1/recommendations", json=body).status_code == 200
+    assert fake.calls[-1][-1] == ["50", "181"]
+    assert client.post("/api/v1/retrieval", json=body).status_code == 200
+    assert fake.calls[-1][-1] == ["50", "181"]
+
+
+@pytest.mark.parametrize("ids", [["bad id"], [""], ["1"] * 1001])
+def test_excluded_ids_are_validated(client, ids):
+    body = {"user": USER, "exclude_movie_ids": ids}
+    assert client.post("/api/v1/recommendations", json=body).status_code == 422
+
+
+def test_ranking_accepts_optional_genres(client, fake):
+    movies = [
+        {"movie_id": "1", "movie_title": "Toy Story", "movie_genres": ["Animation", "Comedy"]},
+        {"movie_id": "2", "movie_title": "GoldenEye"},
+    ]
+    response = client.post("/api/v1/ranking", json={"user": USER, "movies": movies})
+    assert response.status_code == 200
+    sent = fake.calls[-1][2]
+    assert sent[0]["movie_genres"] == ["Animation", "Comedy"]
+    assert sent[1]["movie_genres"] is None
 
 
 @pytest.mark.parametrize("top_k", [0, -1, 101, 1_000_000])

@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from movierec.api.app import create_app
 from movierec.config import Settings
 from movierec.data import load_movielens
-from movierec.inference import ModelNotFoundError, Recommender
+from movierec.inference import ModelNotFoundError, Recommender, blended_order
 from movierec.train import TrainConfig, train
 
 USER_138 = {
@@ -78,12 +78,30 @@ def test_integer_age_is_accepted(recommender):
     assert len(recommender.retrieve({**USER_138, "user_bucketized_age": 45}, 3)) == 3
 
 
-def test_recommend_is_sorted_and_valid(recommender, seen_by_138):
+def test_recommend_is_valid_and_follows_the_blend(recommender, seen_by_138):
     results = recommender.recommend(USER_138, 10)
-    scores = [r.score for r in results]
     assert len(results) == 10
-    assert scores == sorted(scores, reverse=True)
+    assert len({r.movie.movie_id for r in results}) == 10
     assert not {r.movie.movie_id for r in results} & seen_by_138
+
+    candidates = recommender.retrieve(USER_138, recommender.candidate_pool)
+    scores = recommender.rank(USER_138, [recommender.get_movie(m).features() for m in candidates])
+    order = blended_order(scores, recommender.rating_weight)
+    assert [r.movie.movie_id for r in results] == [candidates[i] for i in order[:10]]
+
+
+def test_recommend_excludes_extra_movies(recommender):
+    first = [r.movie.movie_id for r in recommender.recommend(USER_138, 5)]
+    again = [r.movie.movie_id for r in recommender.recommend(USER_138, 5, exclude=first[:2])]
+    assert not set(first[:2]) & set(again)
+
+
+def test_ranking_looks_up_missing_genres(recommender):
+    known = recommender.get_movie("1").features()
+    without = {k: v for k, v in known.items() if k != "movie_genres"}
+    assert recommender.rank(USER_138, [without]) == pytest.approx(
+        recommender.rank(USER_138, [known])
+    )
 
 
 def test_full_api_with_real_models(model_dir):

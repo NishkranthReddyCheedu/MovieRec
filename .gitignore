@@ -170,3 +170,8 @@ cython_debug/
 !.env.example
 models/.*-*/
 .ruff_cache/
+
+# Local evaluation runs and custom data (scripts/evaluate.py, scripts/prepare_data.py)
+runs/
+data-custom/
+models-custom/
